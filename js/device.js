@@ -115,7 +115,7 @@ function renderContract() {
         <span><b class="muted" style="font-weight:500;">Admin:</b> ${device.is_admin ? '<span class="chip ok">Aktif</span>' : device.is_admin === false ? '<span class="chip bad">Tidak aktif</span>' : '<span class="chip info">Belum dilaporkan</span>'}</span>
         <span><b class="muted" style="font-weight:500;">Kamera:</b> ${device.camera_blocked ? '<span class="chip bad">Diblokir</span>' : device.camera_blocked === false ? '<span class="chip ok">Bebas</span>' : '<span class="chip info">-</span>'}</span>
         <span><b class="muted" style="font-weight:500;">Versi APK:</b> ${device.app_ver ? `<span class="chip ${/^1\.5\.1[3-9]/.test(device.app_ver)||/^1\.(6|[7-9])/.test(device.app_ver)?"ok":"warn"}">${esc(device.app_ver)}</span>` : '<span class="chip warn" title="APK lama/tidak melaporkan versi">Belum dilaporkan (APK lama)</span>'}</span>
-        <span><b class="muted" style="font-weight:500;">Suara:</b> ${device.tts ? (/TIMEOUT|GAGAL|ERROR|exception|timeout/i.test(device.tts) ? `<span class="chip bad" title="${esc(device.tts)}">Bermasalah</span>` : `<span class="chip ok" title="${esc(device.tts)}">OK</span>`) : '<span class="chip info">-</span>'}</span>
+        <span><b class="muted" style="font-weight:500;">Suara:</b> ${device.tts ? (/TIMEOUT|GAGAL|ERROR|exception|timeout|=-1|gagal/i.test(device.tts) ? `<span class="chip bad" title="${esc(device.tts)}">Bermasalah</span>` : `<span class="chip ok" title="${esc(device.tts)}">OK</span>`) : '<span class="chip info">-</span>'}</span>
         <span><b class="muted" style="font-weight:500;">Izin:</b> ${device.perm_ok === false ? '<span class="chip bad">DICABUT — tidak terlacak penuh</span>' : device.perm_ok ? '<span class="chip ok">Lengkap</span>' : '<span class="chip info">Belum dilaporkan</span>'}</span>
         <span><b class="muted" style="font-weight:500;">Baterai:</b> ${device.batt_ok === false ? '<span class="chip warn">Dibatasi Android</span>' : device.batt_ok ? '<span class="chip ok">Bebas</span>' : '<span class="chip info">-</span>'}</span>
         <span><b class="muted" style="font-weight:500;">Alarm:</b> ${device.alarm_ok === false ? '<span class="chip bad">Tidak presisi</span>' : device.alarm_ok ? '<span class="chip ok">Presisi</span>' : '<span class="chip info">-</span>'}</span>
@@ -299,6 +299,7 @@ function dayLabel(ts) {
   return d.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 }
 let TL_ALL = false;
+let TL_TRY = 0;
 
 async function loadTimeline() {
   const el = document.getElementById("timeline");
@@ -378,7 +379,12 @@ async function loadTimeline() {
     el.innerHTML = html;
     const more = document.getElementById("tlMore");
     if (more) more.onclick = () => { TL_ALL = !TL_ALL; loadTimeline(); };
-    if (queued) setTimeout(() => { try { loadTimeline(); } catch (_) {} }, 5000);
+    if (queued && !document.hidden && TL_TRY < 24) {
+      TL_TRY++;
+      setTimeout(() => { try { loadTimeline(); } catch (_) {} }, 5000);
+    } else if (!queued) {
+      TL_TRY = 0;
+    }
   } catch (e) {
     el.innerHTML = '<li class="muted" style="color:var(--danger);">✕ Gagal memuat riwayat: ' + esc(String(e.message || e)) + ' — cek koneksi, pastikan badge pojok = build terbaru</li>';
   }
