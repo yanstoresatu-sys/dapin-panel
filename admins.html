@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LoanGuard - Admins</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2563eb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icons/192.png">
+<link rel="stylesheet" href="css/app.css?v=32">
+</head>
+<body>
+<div class="app-layout">
+  <main class="main-content">
+    <div class="container" style="max-width:760px;">
+      <div class="page-head">
+        <h2>Kelola Admin</h2>
+        <div class="sub">Tambah, reset passcode, atau hapus admin. Passcode di-hash SHA-256.</div>
+      </div>
+      <div id="body">
+        <div class="card loading"><div class="spinner"></div> Memuat...</div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="js/config.js?v=32"></script>
+<script src="js/version.js?v=32"></script>
+<script src="js/api.js?v=32"></script>
+<script src="js/ui.js?v=32"></script>
+<script src="js/sha256.js?v=32"></script>
+<script>
+api.guard();
+LGShell("admins");
+const role = sessionStorage.getItem("lg_role");
+const me = sessionStorage.getItem("lg_user");
+const body = document.getElementById("body");
+
+if (role !== "owner") {
+  body.innerHTML = `<div class="card empty">
+    <b>Akses ditolak</b> Hanya owner yang bisa mengelola admin.
+    <div class="mt-16"><a href="index.html" class="btn">Kembali ke Perangkat</a></div>
+  </div>`;
+} else {
+  function adminForm() { return `
+    <div class="card mb-16">
+      <h2>Tambah Admin Baru</h2>
+      <div class="grid grid-2 mb-12">
+        <div>
+          <label>Username</label>
+          <input id="newUser" placeholder="Username baru" autocomplete="off">
+          <p class="field-err" id="err-u">Username min 3 karakter.</p>
+        </div>
+        <div>
+          <label>Passcode</label>
+          <input id="newPass" type="password" placeholder="Min 4 karakter" autocomplete="new-password">
+          <p class="field-err" id="err-p">Passcode min 4 karakter.</p>
+        </div>
+      </div>
+      <label>Role</label>
+      <select id="newRole">
+        <option value="admin">Admin</option>
+        <option value="owner">Owner</option>
+      </select>
+      <p class="field-err" id="errAdd" style="margin-top:6px;"></p>
+      <button class="btn" id="btnAdd" style="width:100%;margin-top:10px;">Tambah Admin</button>
+    </div>
+    <div class="card">
+      <h2>Daftar Admin</h2>
+      <div class="table-wrap" id="adminList"><div class="loading"><div class="spinner"></div> Memuat admin...</div></div>
+    </div>`;
+  }
+
+  async function loadAdmins() {
+    document.getElementById("adminList").innerHTML = '<div class="loading"><div class="spinner"></div> Memuat admin...</div>';
+    try {
+      const rows = await LG.api("/rest/v1/admins?select=username,role,created_at&order=created_at.asc");
+      if (!rows || rows.length === 0) {
+        document.getElementById("adminList").innerHTML = '<div class="empty"><b>Belum ada admin</b> Tambahkan admin pertama di atas.</div>';
+        return;
+      }
+      const cap = u => u.charAt(0).toUpperCase();
+      document.getElementById("adminList").innerHTML = `
+        <table class="tbl">
+          <thead><tr><th>Username</th><th>Role</th><th>Dibuat</th><th style="text-align:right;">Aksi</th></tr></thead>
+          <tbody>
+            ${rows.map(r => {
+              const isMe = r.username === me;
+              return `<tr>
+                <td class="cell-user">
+                  <span class="chip info">${esc(cap(r.username))}</span>
+                  <b style="margin-left:6px;">${esc(r.username)}</b>
+                  ${isMe ? '<span class="chip ok" style="margin-left:6px;">Anda</span>' : ''}
+                  <span>dibuat ${r.created_at ? new Date(r.created_at).toLocaleDateString("id-ID") : "-"}</span>
+                </td>
+                <td><span class="chip ${r.role === "owner" ? "warn" : "info"}">${esc(r.role)}</span></td>
+                <td class="muted">${r.created_at ? new Date(r.created_at).toLocaleString("id-ID") : "-"}</td>
+                <td style="text-align:right;">
+                  ${isMe ? `<button class="btn sm secondary" data-act="reset" data-u="${esc(r.username)}">Ganti Pass</button>`
+                    : `<button class="btn sm secondary" data-act="edit" data-u="${esc(r.username)}" data-role="${esc(r.role)}">Edit</button>
+                       <button class="btn sm secondary" data-act="reset" data-u="${esc(r.username)}">Reset Pass</button>
+                       <button class="btn sm danger" data-act="del" data-u="${esc(r.username)}" data-role="${esc(r.role)}" style="margin-left:4px;">Hapus</button>`}
+                </td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>`;
+    } catch (e) {
+      document.getElementById("adminList").innerHTML = `<div class="empty"><b>Gagal memuat admin</b> ${esc(e && e.message ? e.message : e)}</div>`;
+    }
+  }
+
+  body.addEventListener("click", async ev => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest("button[data-act]") : null;
+    if (!btn) return;
+    const u = btn.dataset.u;
+    if (btn.dataset.act === "del") {
+      if (!confirm("Hapus admin " + u + "?")) return;
+      deleteAdmin(u, btn.dataset.role);
+    } else if (btn.dataset.act === "edit") {
+      editAdmin(u, btn.dataset.role);
+    } else {
+      resetPass(u);
+    }
+  });
+
+  async function editAdmin(u, curRole) {
+    const nu = prompt("Username baru untuk '" + u + "' (kosongkan jika tidak diubah):", u);
+    if (nu === null) return;
+    const nr = prompt("Role baru (owner / admin):", curRole);
+    if (nr === null) return;
+    if (nr !== "owner" && nr !== "admin") { alert("Role harus owner atau admin."); return; }
+    const bodyUpdate = {};
+    const newU = nu.trim();
+    if (newU && newU !== u) {
+      if (newU.length < 3) { alert("Username min 3 karakter."); return; }
+      bodyUpdate.username = newU;
+    }
+    if (nr !== curRole) bodyUpdate.role = nr;
+    if (Object.keys(bodyUpdate).length === 0) { alert("Tidak ada perubahan."); return; }
+    if (u === "admin" && (bodyUpdate.role && bodyUpdate.role !== "owner")) {
+      if (!confirm("Role admin utama akan diubah. Lanjut?")) return;
+    }
+    try {
+      await LG.api(`/rest/v1/admins?username=eq.${encodeURIComponent(u)}`, { method: "PATCH", body: bodyUpdate });
+      alert("Admin diperbarui.");
+      if (u === me && bodyUpdate.username) sessionStorage.setItem("lg_user", bodyUpdate.username);
+      loadAdmins();
+    } catch (e) { alert("Gagal edit: " + (e && e.message ? e.message : e)); }
+  }
+  window.editAdmin = editAdmin;
+
+  async function deleteAdmin(u, curRole) {
+    if (curRole === "owner") {
+      const rows = await LG.api("/rest/v1/admins?role=eq.owner&select=username");
+      if (rows && rows.length <= 1) { alert("Tidak bisa: ini satu-satunya owner."); return; }
+      if (!confirm("PERINGATAN: " + u + " adalah OWNER. Hapus tetap?")) return;
+    }
+    try {
+      await LG.api(`/rest/v1/admins?username=eq.${encodeURIComponent(u)}`, { method: "DELETE" });
+      loadAdmins();
+    } catch (e) {
+      document.getElementById("errAdd").classList.add("show");
+      document.getElementById("errAdd").textContent = "Gagal hapus: " + (e && e.message ? e.message : e);
+    }
+  }
+  async function resetPass(u) {
+    const np = prompt("Passcode baru untuk " + u + ":");
+    if (!np) return;
+    if (np.length < 4) { alert("Min 4 karakter."); return; }
+    try {
+      await LG.api(`/rest/v1/admins?username=eq.${encodeURIComponent(u)}`, { method: "PATCH", body: { passcode_hash: await sha256(np) } });
+      alert("Passcode direset.");
+    } catch (e) { alert("Gagal: " + (e && e.message ? e.message : e)); }
+  }
+  window.resetPass = resetPass;
+  window.deleteAdmin = deleteAdmin;
+
+  body.innerHTML = adminForm();
+  loadAdmins();
+  document.getElementById("btnAdd").addEventListener("click", async () => {
+    const u = document.getElementById("newUser").value.trim();
+    const p = document.getElementById("newPass").value;
+    const r = document.getElementById("newRole").value;
+    const badU = u.length < 3, badP = p.length < 4;
+    document.getElementById("err-u").classList.toggle("show", badU);
+    document.getElementById("err-p").classList.toggle("show", badP);
+    if (badU || badP) return;
+    const btnAdd = document.getElementById("btnAdd");
+    btnAdd.disabled = true;
+    try {
+      await LG.api("/rest/v1/admins", { method: "POST", body: { username: u, passcode_hash: await sha256(p), role: r } });
+      document.getElementById("errAdd").classList.remove("show");
+      document.getElementById("newUser").value = "";
+      document.getElementById("newPass").value = "";
+      loadAdmins();
+    } catch (e) {
+      const err = document.getElementById("errAdd");
+      err.classList.add("show");
+      err.textContent = "Gagal: " + (e && e.message ? e.message : e);
+    } finally {
+      btnAdd.disabled = false;
+    }
+  });
+}
+</script>
+</body>
+</html>

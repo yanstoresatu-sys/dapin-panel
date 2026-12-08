@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cek Data Live - LoanGuard</title>
+<meta name="theme-color" content="#2563eb">
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 16px; background: #f1f5f9; color: #0f172a; }
+  .card { background: #fff; border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .muted { color: #64748b; font-size: 12px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; margin: 6px 0 2px; }
+  .name { font-weight: 700; font-size: 15px; }
+  .ok { color: #16a34a; font-weight: 700; }
+  .bad { color: #dc2626; font-weight: 700; }
+  .warn { color: #d97706; font-weight: 700; }
+  button { background: #2563eb; color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font-weight: 700; }
+  .dev { font-size: 13px; color: #334155; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Cek Data Live</h1>
+  <div class="muted">Halaman ini tidak memakai cache/service worker — selalu menampilkan isi database sebenarnya. Untuk memeriksa panel utama: <a href="index.html">buka panel</a></div>
+  <div class="muted" id="ver"></div>
+  <div style="margin-top:10px;"><button onclick="load()">Muat Ulang Data</button> <span class="muted" id="ts"></span></div>
+</div>
+<div class="card dev" id="login"></div>
+<div id="list"></div>
+<script src="js/config.js?v=32"></script>
+<script src="js/version.js?v=32"></script>
+<script>
+const CFG = window.LG_CONFIG || {};
+const B = (CFG.SUPABASE_URL || "").replace(/\/$/, "");
+const K = CFG.ANON_KEY || "";
+const H = { apikey: K, Authorization: "Bearer " + K };
+
+async function load() {
+  document.getElementById("ver").textContent = (window.LG_VERSION ? "build: " + window.LG_VERSION.sha + " · " : "") + "dibuat: " + (window.LG_VERSION && window.LG_VERSION.time || "-");
+  document.getElementById("ts").textContent = " · " + new Date().toLocaleTimeString("id-ID");
+  let devs = [];
+  try {
+    devs = await (await fetch(B + "/rest/v1/devices?order=created_at.desc&select=id,name,owner_user,amount,tenor_days,contract,last_seen,battery,revoked", { headers: H, cache: "no-store" })).json();
+  } catch (e) {
+    document.getElementById("list").innerHTML = '<div class="card bad">Gagal ambil data: ' + e.message + '</div>';
+    return;
+  }
+  const now = Date.now();
+  document.getElementById("login").innerHTML =
+    '<b>' + devs.length + ' device di database</b> (semua owner, tanpa filter login) · aktif: ' +
+    devs.filter(d => d.last_seen && now - new Date(d.last_seen) < 120000).length;
+  document.getElementById("list").innerHTML = devs.map(d => {
+    const online = d.last_seen && now - new Date(d.last_seen) < 120000;
+    const paid = (d.amount || 0) <= 0;
+    return '<div class="card"><div class="row"><div class="name">' + esc(d.name) + (d.revoked ? ' (arsip)' : '') + '</div>' +
+      '<div class="' + (online ? 'ok">● Online' : 'bad">● Offline') + '</div></div>' +
+      '<div class="muted">owner: ' + esc(d.owner_user || "-") + ' · kontrak ' + esc(d.contract || "-") + '</div>' +
+      '<div class="dev">💰 Rp ' + Number(d.amount || 0).toLocaleString("id-ID") + (paid ? ' — lunas' : '') +
+      ' · 🔋 ' + (d.battery ?? '-') + '% · tenor ' + (d.tenor_days || 0) + ' hari</div>' +
+      '<div class="dev muted">last_seen: ' + (d.last_seen ? new Date(d.last_seen).toLocaleString("id-ID") : '-') + '</div></div>';
+  }).join("");
+}
+function esc(s) { return String(s ?? "").replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c])); }
+load();
+</script>
+</body>
+</html>

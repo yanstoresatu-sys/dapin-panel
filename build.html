@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LoanGuard - Buat Kode</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2563eb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icons/192.png">
+<link rel="stylesheet" href="css/app.css?v=32">
+</head>
+<body>
+<div class="app-layout">
+  <main class="main-content">
+    <div class="container" style="max-width:640px;">
+      <div class="page-head">
+        <h2>Buat Kode Pairing</h2>
+        <div class="sub">Kode dibuat otomatis setelah validasi data peminjam.</div>
+      </div>
+      <div class="card">
+        <div class="mb-12">
+          <label>Nama peminjam</label>
+          <input id="n" placeholder="Contoh: Yando" autocomplete="off">
+          <p class="field-err" id="err-n">Nama wajib diisi (min 2 huruf).</p>
+        </div>
+        <div class="mb-12">
+          <label>Nomor kontrak</label>
+          <input id="c" placeholder="Contoh: KTR-002" autocomplete="off">
+        </div>
+        <div class="grid grid-2 mb-12">
+          <div>
+            <label>Nominal pinjaman (Rp)</label>
+            <input id="a" placeholder="1.000.000" inputmode="numeric">
+            <p class="field-err" id="err-a">Nominal harus lebih dari 0.</p>
+          </div>
+          <div>
+            <label>Tenor (hari)</label>
+            <input id="t" placeholder="7" inputmode="numeric">
+            <p class="field-err" id="err-t">Tenor 1-365 hari.</p>
+          </div>
+        </div>
+        <div class="mb-12">
+          <label>Tanggal mulai (opsional)</label>
+          <input id="sd" type="date">
+        </div>
+        <div id="p" class="field-err" style="margin-top:2px;"></div>
+        <div class="row2">
+          <button class="btn secondary" id="testConn" style="flex:1;">Test Koneksi</button>
+          <button class="btn" id="s" style="flex:2;">Buat Kode</button>
+        </div>
+      </div>
+      <div id="out" class="mt-16"></div>
+    </div>
+  </main>
+</div>
+<script src="js/config.js?v=32"></script>
+<script src="js/version.js?v=32"></script>
+<script src="js/api.js?v=32"></script>
+<script src="js/ui.js?v=32"></script>
+<script>
+api.guard();
+LGShell("build");
+const q = s => document.getElementById(s).value.trim();
+const ERRS = { "err-n": false, "err-a": false, "err-t": false };
+function bad(id, on) {
+  ERRS[id] = on;
+  document.getElementById(id).classList.toggle("show", on);
+  return on;
+}
+function validate() {
+  const n = q("n");
+  const a = Number(q("a").replace(/\D/g, ""));
+  const t = Number(q("t")) || NaN;
+  const inval = bad("err-n", n.length < 2)
+    | bad("err-a", !(a > 0))
+    | bad("err-t", !(Number.isInteger(t) && t >= 1 && t <= 365));
+  return !inval;
+}
+["n", "a", "t"].forEach(k => {
+  document.getElementById(k).addEventListener("input", () => {
+    const map = { n: "err-n", a: "err-a", t: "err-t" };
+    document.getElementById(map[k]).classList.remove("show");
+  });
+});
+document.getElementById("testConn").onclick = async () => {
+  const out = document.getElementById("out");
+  out.innerHTML = '<div class="card loading"><div class="spinner"></div> Testing koneksi...</div>';
+  try {
+    const r = await fetch(BASE + "/rest/v1/settings?id=eq.1&select=passcode_hash", { headers: headers() });
+    const txt = await r.text();
+    out.innerHTML = `<div class="card"><b class="${r.ok ? 'ok-text' : 'err-text'}">Status: ${r.status}</b><div class="muted" style="font-size:12px;margin-top:6px;word-break:break-all;">${esc(txt.slice(0, 200))}</div></div>`;
+  } catch (e) {
+    out.innerHTML = `<div class="card"><b class="err-text">Gagal: ${esc(e && e.message ? e.message : e)}</b></div>`;
+    console.error(e);
+  }
+};
+document.getElementById("s").onclick = async () => {
+  const out = document.getElementById("out");
+  if (!validate()) return;
+  const btnS = document.getElementById("s");
+  btnS.disabled = true;
+  out.innerHTML = '<div class="card loading"><div class="spinner"></div> Memproses kode...</div>';
+  try {
+    let step = "memeriksa kontrak";
+    const n = q("n");
+    const tenor = Number(q("t"));
+    const amount = Number(q("a").replace(/\D/g, ""));
+    const contract = q("c") || null;
+    const startDate = q("sd") || new Date().toISOString().slice(0, 10);
+    const me = sessionStorage.getItem("lg_user") || "";
+    // Perpanjangan: kontrak sudah dipakai device aktif milikku → arsipkan dulu
+    if (contract) {
+      const enc = encodeURIComponent(contract);
+      const olds = await LG.api(`/rest/v1/devices?contract=eq.${enc}&owner_user=eq.${encodeURIComponent(me)}&revoked=eq.false&select=id,name,amount`);
+      if (olds && olds.length > 0) {
+        const o = olds[0];
+        const ok2 = confirm(`Kontrak ${contract} sudah ada milik "${o.name}" (tagihan Rp ${Number(o.amount || 0).toLocaleString("id-ID")}).\n\nIni perpanjangan? Device lama akan DIARSIPKAN, lalu kode baru dibuat.\nOK = lanjut, Batal = hentikan.`);
+        if (!ok2) { out.innerHTML = ""; btnS.disabled = false; return; }
+        step = "mengarsipkan device lama";
+        await LG.api(`/rest/v1/devices?id=eq.${o.id}`, { method: "PATCH", body: { revoked: true } });
+      }
+    }
+    step = "membuat data device";
+    const dev = await LG.api("/rest/v1/devices", { method: "POST", body: {
+      name: n, contract, amount, tenor_days: tenor, platform: "android",
+      app_name: "PinjamCepat " + n.split(" ")[0], app_color: "#2563EB",
+      tenor_months: 0, loan_start_date: startDate,
+      owner_user: me
+    }, headers: { "Prefer": "return=representation" }});
+    const did = Array.isArray(dev) ? (dev[0] || {}).id : (dev || {}).id;
+    if (!did) throw new Error("Gagal membuat device — coba lagi. (" + JSON.stringify(dev) + ")");
+    step = "membuat kode pairing";
+    const p = await api.fn("pair", { device_id: did });
+    if (!p || !p.code) throw new Error("Gagal membuat kode: " + JSON.stringify(p));
+    const link = `loanguard://pair?code=${p.code}`;
+    out.innerHTML = `<div class="card text-center">
+      <h2 style="justify-content:center;">Kode Pairing Dibuat</h2>
+      <div class="code" id="pc">${esc(p.code)}</div>
+      <div class="muted" style="font-size:13px;">${esc(n)} &middot; ${esc(contract || "-")} &middot; Rp ${amount.toLocaleString("id-ID")} / ${tenor} hari</div>
+      <div class="muted" style="font-size:12px;margin-top:6px;word-break:break-all;">Tautan: <a href="${link}">${link}</a></div>
+      <div class="row2" style="justify-content:center;">
+        <button class="btn sm" id="cpC">Salin Kode</button>
+        <button class="btn sm secondary" id="cpL">Salin Tautan</button>
+      </div>
+      <div id="payStatus" class="muted" style="font-size:12px;margin-top:8px;">Menyiapkan jadwal pembayaran…</div>
+    </div>`;
+    // jadwal pembayaran pertama (due = tanggal mulai + tenor) — non-blocking, retry 3x
+    (async () => {
+      const dueDate = new Date(startDate + "T00:00:00");
+      dueDate.setDate(dueDate.getDate() + tenor);
+      const due = dueDate.toISOString().slice(0, 10);
+      const ps = () => document.getElementById("payStatus");
+      if (amount > 0) {
+        for (let i = 0; i < 3; i++) {
+          try {
+            await LG.api("/rest/v1/payments", { method: "POST", body: { device_id: did, amount: amount, due_at: due, method: "open" } });
+            if (ps()) ps().textContent = "Jadwal pembayaran dibuat — jatuh tempo " + due + ".";
+            return;
+          } catch (err) { console.error(err); await new Promise(r => setTimeout(r, 800)); }
+        }
+        if (ps()) ps().innerHTML = '<span class="err-text">Jadwal pembayaran GAGAL dibuat — buka halaman device, isi pembayaran untuk membuat tagihan.</span>';
+      } else if (ps()) ps().textContent = "";
+    })();
+    async function copyTxt(txt, btn, label) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(txt);
+        else {
+          const ta = document.createElement("textarea");
+          ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0";
+          document.body.appendChild(ta); ta.select();
+          document.execCommand("copy"); ta.remove();
+        }
+        btn.textContent = "Tersalin";
+        setTimeout(() => btn.textContent = label, 1500);
+      } catch (e) { console.error(e); }
+    }
+    document.getElementById("cpC").onclick = e => copyTxt(p.code, e.target, "Salin Kode");
+    document.getElementById("cpL").onclick = e => copyTxt(link, e.target, "Salin Tautan");
+  } catch (e) {
+    out.innerHTML = `<div class="card"><b class="err-text">Gagal pada: ${esc(step || "-")}</b><div class="muted" style="margin-top:4px;font-size:12px;">${esc(e && e.message ? e.message : e)}</div></div>`;
+    console.error(e);
+  } finally {
+    btnS.disabled = false;
+  }
+};
+</script>
+</body>
+</html>

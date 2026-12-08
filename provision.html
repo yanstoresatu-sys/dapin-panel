@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LoanGuard - Provisioning</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2563eb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icons/192.png">
+<link rel="stylesheet" href="css/app.css?v=32">
+</head>
+<body>
+<div class="app-layout">
+  <main class="main-content">
+    <div class="container" style="max-width:760px;">
+      <div class="page-head">
+        <h2>Provisioning Device Owner</h2>
+        <div class="sub">Jadikan HP peminjam Device Owner TANPA kabel ADB — cukup scan QR saat setup awal.</div>
+      </div>
+
+      <div class="card" style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start;">
+        <div id="qrbox" style="width:260px;min-height:260px;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:14px;padding:10px;">
+          <span class="muted" style="font-size:12px;">Memuat QR…</span>
+        </div>
+        <div style="flex:1;min-width:240px;">
+          <div class="meta" style="flex-direction:column;gap:8px;align-items:flex-start;">
+            <span><b>App:</b> id.loanguard.agent</span>
+            <span><b>Admin:</b> id.loanguard.agent/.Admin</span>
+            <span><b>Checksum:</b> <code id="sum" style="font-size:11px;word-break:break-all;"></code></span>
+            <span><b>APK:</b> <a id="apklink" target="_blank" rel="noopener">Unduh APK</a></span>
+          </div>
+          <div class="mt-12">
+            <button class="btn sm secondary" id="cpJson">Salin JSON QR</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mt-14">
+        <h3 style="margin-bottom:10px;">Langkah per HP (tanpa ADB)</h3>
+        <div class="muted" style="font-size:13px;line-height:1.7;">
+          1. HP harus <b>baru / di-factory reset</b> (Device Owner hanya bisa dipasang saat setup awal).<br>
+          2. Nyalakan HP → layar sambutan pertama → <b>tap 6 kali di area kosong</b> (Android 9+) untuk membuka pemindai QR.<br>
+          3. Sambungkan Wi-Fi → <b>scan QR di samping</b> (dari HP lain / laptop).<br>
+          4. HP otomatis mengunduh APK, memasangnya, dan menjadikannya <b>Device Owner</b>.<br>
+          5. Buka app LoanGuard → setup → pair dengan kode dari panel → semua izin otomatis terkunci.
+        </div>
+        <div class="mt-12 muted" style="font-size:12px;">
+          QR berisi alamat unduh APK + checksum tanda tangan. Android menolak APK yang tanda tangannya tidak cocok, jadi QR ini aman walau alamatnya diketahui.
+        </div>
+      </div>
+
+      <div class="card mt-14">
+        <h3 style="margin-bottom:8px;">Catatan</h3>
+        <div class="muted" style="font-size:13px;line-height:1.7;">
+          • Ponsel yang sudah dipakai (ada data) <b>tidak bisa</b> dijadikan Device Owner tanpa reset pabrik — ini aturan Android, bukan batasan aplikasi.<br>
+          • Tanpa Device Owner, fitur Kunci, PIN, Alarm, Pesan, Kamera, Mikrofon, dan Pelacakan <b>tetap berjalan</b> dengan device admin biasa.<br>
+          • Blokir uninstall, Kiosk, Sembunyikan App, dan Hapus Data App Lain <b>hanya</b> aktif bila device sudah Device Owner.
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="js/config.js?v=32"></script>
+<script src="js/version.js"></script>
+<script src="js/api.js?v=32"></script>
+<script src="js/ui.js?v=32"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+(function () {
+  const me = sessionStorage.getItem("lg_user");
+  if (!me) { location.href = "login.html"; return; }
+  LGShell("provisioning", me);
+
+  const COMPONENT = "id.loanguard.agent/.Admin";
+  const APK_URL = "https://saupsbmbvvnpxgsnjdqd.supabase.co/storage/v1/object/public/apk/app.apk";
+  const CHECKSUM = "qL4rWn4JEu27Fg6XIX6AQXbx751UNHEP4BdxBW_k7pY";
+
+  const payload = {
+    "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": COMPONENT,
+    "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": APK_URL,
+    "android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM": CHECKSUM,
+    "android.app.extra.PROVISIONING_SKIP_ENCRYPTION": true,
+    "android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED": true
+  };
+  const json = JSON.stringify(payload);
+
+  document.getElementById("sum").textContent = CHECKSUM;
+  const al = document.getElementById("apklink");
+  al.href = APK_URL;
+  al.textContent = "Unduh APK (app.apk)";
+
+  const box = document.getElementById("qrbox");
+  box.innerHTML = "";
+  if (window.QRCode) {
+    new QRCode(box, { text: json, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
+  } else {
+    box.innerHTML = '<div class="muted" style="font-size:12px;text-align:center;">QR library gagal dimuat (butuh internet).<br>Gunakan tombol "Salin JSON QR" lalu buat QR dari JSON itu.</div>';
+  }
+
+  document.getElementById("cpJson").addEventListener("click", async (e) => {
+    try {
+      await navigator.clipboard.writeText(json);
+    } catch (_) {
+      const ta = document.createElement("textarea");
+      ta.value = json; document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); ta.remove();
+    }
+    const b = e.target; const old = b.textContent;
+    b.textContent = "Tersalin"; setTimeout(() => b.textContent = old, 1500);
+  });
+})();
+</script>
+</body>
+</html>

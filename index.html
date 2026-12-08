@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LoanGuard - Perangkat</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2563eb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icons/192.png">
+<link rel="stylesheet" href="css/app.css?v=32">
+</head>
+<body>
+<div class="app-layout">
+  <main class="main-content">
+    <div class="container">
+      <div class="page-head">
+        <h2>Perangkat</h2>
+        <div class="sub">Pantau semua perangkat peminjam secara real-time.</div>
+        <div class="sub" id="dbg" style="font-size:11px;"></div>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="search">
+        <span></span>
+        <input id="q" placeholder="Cari nama, kontrak, atau telepon..." autocomplete="off">
+      </div>
+      <div class="filters" id="filters"></div>
+      <div id="list"><div class="card loading"><div class="spinner"></div> Memuat data perangkat...</div></div>
+    </div>
+  </main>
+</div>
+<script src="js/config.js?v=32"></script>
+<script src="js/version.js?v=32"></script>
+<script src="js/api.js?v=32"></script>
+<script src="js/ui.js?v=32"></script>
+<script src="js/app.js?v=32"></script>
+</body>
+</html>

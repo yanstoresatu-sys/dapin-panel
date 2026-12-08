@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LoanGuard - Dashboard</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2563eb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icons/192.png">
+<link rel="stylesheet" href="css/app.css?v=32">
+</head>
+<body>
+<div class="app-layout">
+  <main class="main-content">
+    <div class="container">
+      <div class="page-head">
+        <h2>Dashboard Analytics</h2>
+        <div class="sub">Ringkasan performa koleksi dan status perangkat.</div>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="grid grid-2 mb-16">
+        <div class="card">
+          <h2>Koleksi per Bulan</h2>
+          <div class="chart" id="chart"></div>
+        </div>
+        <div class="card">
+          <h2>Perangkat Terlambat</h2>
+          <div id="overdue"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Pembayaran Terbaru</h2>
+        <div id="recentPayments"></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="js/config.js?v=32"></script>
+<script src="js/version.js?v=32"></script>
+<script src="js/api.js?v=32"></script>
+<script src="js/ui.js?v=32"></script>
+<script>
+api.guard();
+LGShell("dashboard");
+
+// per-device unpaid due dates, so "Terlambat" means actually past due
+let dueByDevice = {};
+async function load() {
+  try {
+    const me = encodeURIComponent(sessionStorage.getItem("lg_user") || "");
+    const devices = await LG.api(`/rest/v1/devices?owner_user=eq.${me}&revoked=eq.false&select=*`);
+    const payments = await LG.api(`/rest/v1/payments?select=*&order=paid_at.desc`);
+    // hanya pembayaran milik device sendiri
+    const owned = new Set(devices.map(d => d.id));
+    const myPays = payments.filter(p => owned.has(p.device_id));
+    const today = new Date().toISOString().slice(0, 10);
+    dueByDevice = {};
+    devices.forEach(d => {
+      const rows = (payments || []).filter(p => p.device_id === d.id && !p.paid_at);      if (rows.length > 0) {
+        const diff = Math.ceil((new Date(rows[0].due_at) - new Date(today)) / 86400000);
+        dueByDevice[d.id] = diff;
+      }
+    });
+    renderStats(devices, myPays);
+    renderChart(myPays);
+    renderOverdue(devices);
+    renderRecent(myPays);
+  } catch (e) { console.error(e); }
+}
+function renderStats(devices, payments) {
+  const total = devices.length;
+  const lunas = devices.filter(d => (d.amount || 0) <= 0).length;
+  const active = devices.filter(d => (d.amount || 0) > 0).length;
+  const overdue = Object.values(dueByDevice).filter(v => v < 0).length;
+  const collected = (payments || []).filter(p => p.paid_at).reduce((s, p) => s + (p.amount || 0), 0);  document.getElementById("stats").innerHTML = `
+    <div class="stat"><div class="l">Total Device</div><div class="n">${total}</div></div>
+    <div class="stat ok"><div class="l">Lunas</div><div class="n">${lunas}</div></div>
+    <div class="stat warn"><div class="l">Aktif</div><div class="n">${active}</div></div>
+    <div class="stat bad"><div class="l">Terlambat</div><div class="n">${overdue}</div></div>
+    <div class="stat"><div class="l">Terkumpul</div><div class="n" style="font-size:17px;">${collected.toLocaleString("id-ID")}</div></div>
+  `;
+}
+function renderChart(payments) {
+  const el = document.getElementById("chart");
+  const byMonth = {};
+  (payments || []).filter(p => p.paid_at).forEach(p => {
+    const m = (p.paid_at || "").slice(0, 7);
+    if (!m) return;
+    byMonth[m] = (byMonth[m] || 0) + (p.amount || 0);
+  });
+  const months = Object.keys(byMonth).sort().slice(-6);
+  if (months.length === 0) {
+    el.innerHTML = '<div class="empty" style="align-self:center;"><b>Belum ada pembayaran</b> Grafik akan muncul setelah pembayaran masuk.</div>';
+    return;
+  }
+  const max = Math.max(...months.map(m => byMonth[m]));
+  el.innerHTML = months.map(m => {
+    const h = max > 0 ? Math.max(5, Math.round((byMonth[m] / max) * 100)) : 4;
+    const label = m.slice(5) + "/" + m.slice(2, 4);
+    const v = byMonth[m] >= 1000000 ? (byMonth[m] / 1000000).toFixed(1) + "jt" : (byMonth[m] / 1000).toFixed(0) + "rb";
+    return `<div class="col">
+      <div class="v">${v}</div>
+      <div class="stick" style="height:${h}%"></div>
+      <div class="m">${label}</div>
+    </div>`;
+  }).join("");
+}
+function renderOverdue(devices) {
+  const el = document.getElementById("overdue");
+  const late = devices.filter(d => (dueByDevice[d.id] ?? 0) < 0);
+  if (late.length === 0) {
+    el.innerHTML = '<div class="empty"><b>Tidak ada yang telat</b> Semua pembayaran aktif masih dalam tenggat.</div>';
+    return;
+  }
+  el.innerHTML = late.slice(0, 10).map(d => {
+    const days = Math.abs(dueByDevice[d.id]);
+    return `<div class="row-item">
+      <div class="ri-name"><b>${esc(d.name)}</b><span>${esc(d.contract || "-")} · telat ${days} hari</span></div>
+      <div class="ri-amt" style="color:var(--danger);">${Number(d.amount || 0).toLocaleString("id-ID")}</div>
+    </div>`;
+  }).join("");
+}
+function renderRecent(payments) {
+  const el = document.getElementById("recentPayments");
+  const paid = (payments || []).filter(p => p.paid_at).slice(0, 10);
+  if (paid.length === 0) {
+    el.innerHTML = '<div class="empty"><b>Belum ada pembayaran</b> Pembayaran terbaru akan tampil di sini.</div>';
+    return;
+  }
+  el.innerHTML = paid.map(p =>
+    `<div class="row-item">
+      <div class="ri-name"><b>${esc(p.note || "Pembayaran")}</b><span>${p.paid_at}</span></div>
+      <div class="ri-amt" style="color:var(--ok);">+${Number(p.amount || 0).toLocaleString("id-ID")}</div>
+    </div>`
+  ).join("");
+}
+load();
+setInterval(load, 10000);
+</script>
+</body>
+</html>
