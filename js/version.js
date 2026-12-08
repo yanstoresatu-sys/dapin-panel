@@ -1,2 +1,2 @@
 // dibuat otomatis saat deploy
-window.LG_VERSION = { sha: "dd5aa96e", time: "2026-12-08T05:09:17.535Z" };
+window.LG_VERSION = { sha: "939da748", time: "2026-12-08T05:52:38.238Z" };

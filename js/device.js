@@ -176,7 +176,6 @@ document.getElementById("btnClearData")?.addEventListener("click", async () => {
   await sendCmd("clear_data", { pkg: pkg.trim() });
 });
 document.getElementById("btnReminder")?.addEventListener("click", () => sendCmd("reminder", {}).catch(e => alert("✕ Gagal kirim pengingat: " + (e.message || e))));
-document.getElementById("btnTestTtsPanel")?.addEventListener("click", () => sendCmd("test_tts", {}).catch(e => alert("✕ Gagal kirim tes suara: " + (e.message || e))));
 
 document.getElementById("btnMsg")?.addEventListener("click", async () => {
   const t = prompt("Pesan:");
