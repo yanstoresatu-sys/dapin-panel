@@ -1,4 +1,4 @@
-const CACHE = "lg-shell-5fd61cb4";
+const CACHE = "lg-shell-dd5aa96e";
 const ASSETS = [
   "index.html", "dashboard.html", "device.html", "build.html", "login.html", "admins.html", "cek.html", "provision.html",
   "css/app.css", "js/config.js", "js/ui.js", "js/sha256.js", "js/app.js", "js/device.js", "js/api.js", "js/version.js", "manifest.json",
