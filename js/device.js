@@ -114,6 +114,7 @@ function renderContract() {
         <span><b class="muted" style="font-weight:500;">Device Owner:</b> ${device.is_owner ? '<span class="chip ok">Aktif</span>' : device.is_owner === false ? '<span class="chip warn">Tidak (admin saja)</span>' : '<span class="chip info">Belum dilaporkan</span>'}</span>
         <span><b class="muted" style="font-weight:500;">Admin:</b> ${device.is_admin ? '<span class="chip ok">Aktif</span>' : device.is_admin === false ? '<span class="chip bad">Tidak aktif</span>' : '<span class="chip info">Belum dilaporkan</span>'}</span>
         <span><b class="muted" style="font-weight:500;">Kamera:</b> ${device.camera_blocked ? '<span class="chip bad">Diblokir</span>' : device.camera_blocked === false ? '<span class="chip ok">Bebas</span>' : '<span class="chip info">-</span>'}</span>
+        <span><b class="muted" style="font-weight:500;">Suara:</b> ${device.tts ? (/TIMEOUT|GAGAL|ERROR|exception|timeout/i.test(device.tts) ? `<span class="chip bad" title="${esc(device.tts)}">Bermasalah</span>` : `<span class="chip ok" title="${esc(device.tts)}">OK</span>`) : '<span class="chip info">-</span>'}</span>
         <span><b class="muted" style="font-weight:500;">Izin:</b> ${device.perm_ok === false ? '<span class="chip bad">DICABUT — tidak terlacak penuh</span>' : device.perm_ok ? '<span class="chip ok">Lengkap</span>' : '<span class="chip info">Belum dilaporkan</span>'}</span>
         <span><b class="muted" style="font-weight:500;">Baterai:</b> ${device.batt_ok === false ? '<span class="chip warn">Dibatasi Android</span>' : device.batt_ok ? '<span class="chip ok">Bebas</span>' : '<span class="chip info">-</span>'}</span>
         <span><b class="muted" style="font-weight:500;">Alarm:</b> ${device.alarm_ok === false ? '<span class="chip bad">Tidak presisi</span>' : device.alarm_ok ? '<span class="chip ok">Presisi</span>' : '<span class="chip info">-</span>'}</span>
@@ -174,6 +175,7 @@ document.getElementById("btnClearData")?.addEventListener("click", async () => {
   await sendCmd("clear_data", { pkg: pkg.trim() });
 });
 document.getElementById("btnReminder")?.addEventListener("click", () => sendCmd("reminder", {}).catch(e => alert("✕ Gagal kirim pengingat: " + (e.message || e))));
+document.getElementById("btnTestTtsPanel")?.addEventListener("click", () => sendCmd("test_tts", {}).catch(e => alert("✕ Gagal kirim tes suara: " + (e.message || e))));
 
 document.getElementById("btnMsg")?.addEventListener("click", async () => {
   const t = prompt("Pesan:");
@@ -261,6 +263,7 @@ const CMD_META = {
   gps_on: ["📍", "GPS dinyalakan"], gps_off: ["🚫", "GPS dimatikan"],
   clear_data: ["🗑", "Hapus data app"], reminder: ["🔔", "Pengingat tagihan"],
   camera_block: ["📵", "Kamera"], revoke: ["🔓", "Lepas perlindungan"],
+  test_tts: ["🔊", "Tes suara bacaan"],
 };
 const RESULT_MAP = [
   [/perlu Device Owner/i, "ditolak — butuh Device Owner"],
