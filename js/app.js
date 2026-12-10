@@ -58,6 +58,7 @@ const FILTERS = [
   { id: "crit", label: "Kritis" },
   { id: "locked", label: "Terkunci" },
   { id: "late", label: "Terlambat" },
+  { id: "missing", label: "Hilang >24j" },
   { id: "lunas", label: "Lunas" },
   { id: "arsip", label: "Arsip" },
 ];
@@ -83,6 +84,7 @@ function matches(d) {
     case "crit": return (d.battery || 0) <= 15 && !isPaid;
     case "locked": return !!d.locked && !isPaid;
     case "late": return d._overdue > 0;
+    case "missing": return !d.last_seen || (Date.now() - new Date(d.last_seen).getTime()) > 86400000;
     case "lunas": return isPaid;
     default: return true;
   }

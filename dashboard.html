@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#2563eb">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="apple-touch-icon" href="icons/192.png">
-<link rel="stylesheet" href="css/app.css?v=36">
+<link rel="stylesheet" href="css/app.css?v=37">
 </head>
 <body>
 <div class="app-layout">
@@ -19,6 +19,10 @@
         <div class="sub">Ringkasan performa koleksi dan status perangkat.</div>
       </div>
       <div class="stats" id="stats"></div>
+      <div class="card mb-16" style="border-left:4px solid var(--danger);" id="missingCard" hidden>
+        <h2 style="margin-bottom:6px;">Tidak Terlacak (>24 jam)</h2>
+        <div id="missing"></div>
+      </div>
       <div class="grid grid-2 mb-16">
         <div class="card">
           <h2>Koleksi per Bulan</h2>
@@ -36,10 +40,10 @@
     </div>
   </main>
 </div>
-<script src="js/config.js?v=36"></script>
-<script src="js/version.js?v=36"></script>
-<script src="js/api.js?v=36"></script>
-<script src="js/ui.js?v=36"></script>
+<script src="js/config.js?v=37"></script>
+<script src="js/version.js?v=37"></script>
+<script src="js/api.js?v=37"></script>
+<script src="js/ui.js?v=37"></script>
 <script>
 api.guard();
 LGShell("dashboard");
@@ -65,6 +69,7 @@ async function load() {
     renderStats(devices, myPays);
     renderChart(myPays);
     renderOverdue(devices);
+    renderMissing(devices);
     renderRecent(myPays);
   } catch (e) { console.error(e); }
 }
@@ -73,11 +78,13 @@ function renderStats(devices, payments) {
   const lunas = devices.filter(d => (d.amount || 0) <= 0).length;
   const active = devices.filter(d => (d.amount || 0) > 0).length;
   const overdue = Object.values(dueByDevice).filter(v => v < 0).length;
+  const missing = devices.filter(d => d.last_seen && (Date.now() - new Date(d.last_seen).getTime()) > 86400000).length;
   const collected = (payments || []).filter(p => p.paid_at).reduce((s, p) => s + (p.amount || 0), 0);  document.getElementById("stats").innerHTML = `
     <div class="stat"><div class="l">Total Device</div><div class="n">${total}</div></div>
     <div class="stat ok"><div class="l">Lunas</div><div class="n">${lunas}</div></div>
     <div class="stat warn"><div class="l">Aktif</div><div class="n">${active}</div></div>
     <div class="stat bad"><div class="l">Terlambat</div><div class="n">${overdue}</div></div>
+    <div class="stat bad"><div class="l">Hilang >24j</div><div class="n">${missing}</div></div>
     <div class="stat"><div class="l">Terkumpul</div><div class="n" style="font-size:17px;">${collected.toLocaleString("id-ID")}</div></div>
   `;
 }
@@ -118,6 +125,21 @@ function renderOverdue(devices) {
     return `<div class="row-item">
       <div class="ri-name"><b>${esc(d.name)}</b><span>${esc(d.contract || "-")} · telat ${days} hari</span></div>
       <div class="ri-amt" style="color:var(--danger);">${Number(d.amount || 0).toLocaleString("id-ID")}</div>
+    </div>`;
+  }).join("");
+}
+function renderMissing(devices) {
+  const el = document.getElementById("missing");
+  const card = document.getElementById("missingCard");
+  const lost = devices.filter(d => !d.last_seen || (Date.now() - new Date(d.last_seen).getTime()) > 86400000);
+  if (lost.length === 0) { card.hidden = true; el.innerHTML = ""; return; }
+  card.hidden = false;
+  el.innerHTML = lost.sort((a,b)=> new Date(a.last_seen||0) - new Date(b.last_seen||0)).slice(0, 15).map(d => {
+    const h = d.last_seen ? Math.floor((Date.now() - new Date(d.last_seen).getTime()) / 3600000) : null;
+    const when = h === null ? "belum pernah terhubung" : (h >= 24 ? Math.floor(h/24) + " hari" : h + " jam") + " lalu";
+    return `<div class="row-item" style="cursor:pointer;" onclick="location.href='device.html?id=${d.id}'">
+      <div class="ri-name"><b>${esc(d.name)}</b><span>Terakhir terlihat: ${esc(when)} · ${esc(d.contract || "-")}</span></div>
+      <span class="chip bad">Hilang</span>
     </div>`;
   }).join("");
 }
